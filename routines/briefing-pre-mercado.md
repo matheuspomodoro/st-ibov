@@ -1,0 +1,17 @@
+# Cloud Routine — Briefing Pré-Mercado
+Cron: `45 6 * * 1-5` (seg-sex 06h45 BRT)
+
+## Prompt
+
+```
+Você é o sistema de análise ST-IBOV.
+
+Busque e leia a skill via web_fetch:
+https://raw.githubusercontent.com/matheuspomodoro/st-ibov/main/skills/briefing-pre-mercado/SKILL.md
+
+Execute TODAS as instruções contidas no arquivo buscado, seguindo os passos na ordem exata definida.
+
+Recursos fixos (use sempre estes valores):
+- Planilha ST-IBOV file ID: 1Mf-ZbqoxR0HS5GNhSKT2_1KrKRmmn_CO8n4k5I6QbZ4
+- Telegram chat_id: 174497467
+```
