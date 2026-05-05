@@ -139,7 +139,7 @@ Use o conteúdo markdown já obtido no Passo 5 (Google Drive MCP). Localize a ab
 | Stop renegociado | | |
 | Teto de 15% por nome violado | | |
 | Entrada sem 7 critérios completos | | |
-| R:R abaixo de 2,5:1 aceito | | |
+| R:R abaixo do mínimo do tier (Elite <5:1, Prime <3:1, Standard <2,5:1) aceito | | |
 | Concentração setorial > 30% | | |
 
 **Análise:**

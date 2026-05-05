@@ -130,7 +130,7 @@ Auditar EXPLICITAMENTE cada uma destas violações possíveis:
 | Stop renegociado durante posição aberta | sim/não | qual posição |
 | Teto de 15% por nome violado | sim/não | qual posição e quanto foi alocado |
 | Entrada sem 7 critérios completos | sim/não | qual critério faltou |
-| R:R abaixo de 2,5:1 aceito | sim/não | qual posição e qual R:R real |
+| R:R abaixo do mínimo do tier (Elite <5:1, Prime <3:1, Standard <2,5:1) aceito | sim/não | qual posição e qual R:R real |
 | Concentração setorial > 30% | sim/não | qual setor e quanto |
 | Violação de Disciplina NÃO registrada na aba Disciplina | sim/não | quais |
 

@@ -104,7 +104,7 @@ Se não houver posições ativas, declare "carteira em caixa" e siga.
 
 ### Passo 7: Screening do universo dinâmico
 
-O universo é **dinâmico**: todos os ativos do Ibovespa e IBRX-100 com ADV > R$ 5M nos últimos 20 pregões e sem distress estrutural (~80-100 ativos). Não é uma lista fixa — é a composição B3 vigente.
+O universo é **dinâmico**: todos os ativos do Ibovespa e IBRX-100 com ADV > R$ 20M nos últimos 30 pregões e sem distress estrutural (~50 ativos operacionalmente relevantes). Não é uma lista fixa — é a composição B3 vigente filtrada por liquidez real.
 
 Execute o screening em **3 ondas progressivas**. O objetivo é filtrar de ~90 para 0-3 setups prontos com eficiência — não analisar cada ativo profundamente.
 
@@ -155,8 +155,12 @@ Para cada **setup pronto**, entregue obrigatoriamente:
 - **Sizing sugerido** calculado pela regra de **4% de risco**:
   - `Risco em R$ = 4% × capital atual`
   - `Position size teórico = Risco R$ / distância% até stop`
-  - Se position size teórico > **15% do capital** → usar **15%** como teto por nome (regra inviolável v2.3); risco efetivo fica < 4%, aceitável
-  - Expressar em % do capital E em R$
+  - Se position size teórico > **15% do capital** → usar **15%** como teto; risco efetivo fica < 4%, aceitável
+  - Expressar em % do capital, R$ e quantidade de cotas fracionárias (ticker + "F")
+- **Saída parcial obrigatória:**
+  - **Target primário:** vender 60% da posição
+  - **Runner (40%):** mover stop para preço de entrada (risco zero) e deixar rodar até target runner
+  - **Target runner:** próxima resistência relevante ou projeção do movimento — pode superar o consenso
 
 ### Passo 9: Atenção e riscos do dia
 

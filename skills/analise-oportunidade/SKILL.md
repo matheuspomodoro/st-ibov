@@ -1,371 +1,331 @@
 ---
 name: analise-oportunidade
-description: "Analisa profundamente um ativo específico para validar setup de entrada em swing trade no Ibovespa. Ative SEMPRE que o operador citar um ticker da B3 com pedido de avaliação, mesmo casualmente. Triggers: \\\"analisa [TICKER]\\\", \\\"tese de [TICKER]\\\", \\\"olha [TICKER]\\\", \\\"como tá [TICKER]\\\", \\\"tem setup em [TICKER]\\\", \\\"vale entrar em [TICKER]\\\", \\\"[TICKER]?\\\", \\\"que tal [TICKER]\\\", \\\"deep dive [TICKER]\\\" e variações. Executa workflow de 8 passos: validação no universo dinâmico (IBOV/IBRX-100 + ADV acima de R$5M), status técnico (MAs, força relativa, volume), status fundamentalista como filtro de entrada (ROIC, dívida, crescimento), setor, riscos específicos, veredicto (setup pronto/aguardando/inválido), e se pronto entrega tese + entrada + stop + target + sizing exato com 4% de risco e R:R mínimo de 2.5 para 1. Busca dados via web, cita fontes, respeita as 7 condições das Project Instructions. Interprete pedidos breves como PETR4 pra cima e entregue análise rigorosa."
+description: "Analisa profundamente um ativo específico para validar setup de entrada em swing trade no Ibovespa. Ative SEMPRE que o operador citar um ticker da B3 com pedido de avaliação, mesmo casualmente. Triggers: \"analisa [TICKER]\", \"tese de [TICKER]\", \"olha [TICKER]\", \"como tá [TICKER]\", \"tem setup em [TICKER]\", \"vale entrar em [TICKER]\", \"[TICKER]?\", \"que tal [TICKER]\", \"deep dive [TICKER]\" e variações. Executa workflow de 9 passos: validação no universo dinâmico (50 maiores IBOV/IBRX-100 por ADV >R$20M), classificação de tier do setup (Elite/Prime/Standard), gates obrigatórios + score ponderado, status técnico, fundamentos, setor, riscos, veredicto com saída parcial 60/40 e target runner. R:R por tier: Elite ≥5:1, Prime ≥3:1, Standard ≥2,5:1. Sempre checa consenso de analistas antes de confirmar target. Busca dados via web, cita fontes."
 ---
 
-# Skill: Análise de oportunidade
+# Skill: Análise de oportunidade — v2.5
 
-> Workflow operacional para deep dive em um ativo específico. Cirúrgica, não panorâmica — diferente do briefing pré-mercado, que cobre o cenário inteiro.
+> Workflow operacional para deep dive em um ativo específico. Cirúrgica, não panorâmica.
 
 ## 1. Propósito
 
-Quando um ativo chama atenção (do briefing diário, de notícia, de movimento de preço, ou de palpite do operador), executa deep dive estruturado para responder com rigor: vale entrar agora, vale aguardar confirmação, ou está fora de tese? Substitui análise de "achismo" por aplicação consistente dos critérios das Project Instructions.
+Responder com rigor: vale entrar agora, aguardar confirmação, ou está fora de tese? O sistema v2.5 abandona o filtro de 7/7 simultâneos — que gerava paralisia — e adota um modelo de Gates + Score com tiers de R:R diferenciados por tipo de setup. Mais entradas elegíveis, sem abrir mão de qualidade.
 
-## 2. Sequência de execução (8 passos)
+---
 
-### Passo 1: Identificar e validar o ticker
+## 2. Universo elegível (ampliado)
 
-**1.1 Reconhecer o ticker.** Faça parse da mensagem do operador. Se vier mais de um ticker, processe um por vez ou pergunte qual priorizar.
+O universo não é lista fixa. É qualquer ativo que atenda os 3 critérios:
+- Listado no **Ibovespa ou IBRX-100** (composição B3 vigente)
+- **ADV > R$ 20M** nos últimos 30 pregões (liquidez operacional)
+- Sem distress estrutural: sem concordata/falência, delisting anunciado, ou M&A que altere ticker materialmente
 
-**1.2 Verificar elegibilidade no universo dinâmico.** O universo não é uma lista fixa — é qualquer ativo que atenda os 3 critérios:
-- Listado no Ibovespa **ou** no IBRX-100 (composição B3 vigente)
-- ADV (Average Daily Volume) > R$ 5 milhões nos últimos 20 pregões
-- Sem distress estrutural: não estar em concordata/falência, delisting anunciado, ou M&A que altere ticker materialmente
+Isso gera ~50 ativos elegíveis dinamicamente. Fontes: b3.com.br (composição), brapi.dev ou Yahoo Finance (ADV).
 
-**Se atende os 3 critérios:** prossiga normalmente.
+Se o ativo pedido não atende: avise, informe qual critério falhou, pergunte se o operador quer prosseguir como exceção (exige confirmação + nota no journal).
 
-**Se NÃO atende:** avise o operador, informe qual critério falhou, pergunte se quer prosseguir mesmo assim. Operação fora do universo exige confirmação explícita e nota de exceção no journal.
+---
 
-Para verificar composição dos índices: b3.com.br (composição IBOV/IBRX-100 vigente). Para ADV: brapi.dev ou Yahoo Finance.
+## 3. Sistema de critérios: Gates + Score
 
-**1.3 Verificar status atual na carteira.** Consulte planilha ST-IBOV (aba Posições Ativas).
-- **Se ativo já está em posição aberta:** rebatize a análise como "revisão da tese ativa". Foco vira: a tese ainda está válida? Stop precisa ajustar? Algum dos 6 critérios de saída foi gatilhado?
-- **Se não está em posição:** prossiga como análise de nova oportunidade.
+### GATES — 4 critérios, TODOS obrigatórios
 
-**1.4 Verificar bloqueio por resultado.** O único evento que bloqueia abertura de nova posição é resultado trimestral da própria empresa nos próximos 5 dias úteis (evento binário que invalida a tese). Para checar: busque a data do próximo resultado do ticker analisado. Se resultado em ≤ 5 dias úteis: análise vai concluir "aguardando — bloqueado por resultado em DD/MM". Execute os passos 2-5 para deixar a tese pré-validada. Eventos macro (Copom, FOMC, CPI, Payroll) NÃO bloqueam entradas — o sistema tem stops definidos e sizing disciplinado. O briefing sinaliza sensibilidade setorial ao evento, mas a decisão é do operador.
+Se qualquer gate falhar, o veredicto é imediatamente **INVÁLIDO** — não há análise adicional.
 
-### Passo 2: Status técnico
+| Gate | Critério |
+|---|---|
+| G1 | Preço **acima da MA50** |
+| G2 | **Sem bloqueio por resultado** da própria empresa nos próximos 5 dias úteis |
+| G3 | **Setup técnico identificado e classificado** (ver Passo 5 — tier Elite, Prime ou Standard) |
+| G4 | **R:R ≥ mínimo do tier** calculado com stop e target concretos (ver Tabela de Tiers) |
+
+### SCORE — 5 critérios, mínimo 3/5
+
+Pontue cada critério. 3 ou mais = setup elegível. 5/5 = prioridade máxima.
+
+| Critério | Ponto |
+|---|---|
+| S1 | Preço acima da **MA200** | +1 |
+| S2 | **FR 20d positiva** vs IBOV (ativo subiu mais que o índice nos últimos 20 pregões) | +1 |
+| S3 | Setor entre os **3 melhores em momentum de 4 semanas** | +1 |
+| S4 | Pelo menos **1 critério fundamentalista** atendido: ROIC >8%, DL/EBITDA <4x, ou crescimento ≥10% YoY | +1 |
+| S5 | **FR 60d positiva** vs IBOV | +1 |
+
+Score mínimo: **3/5**. Abaixo disso: veredicto **AGUARDANDO** (não inválido — pode melhorar).
+
+### Tabela de Tiers
+
+| Tier | Tipo de setup | R:R mínimo | Stop máximo | Prioridade |
+|---|---|---|---|---|
+| **Elite** | Pullback tocando MA20/MA50/suporte chave com candle de reversão | **≥5:1** | 5% | Máxima — executar primeiro |
+| **Prime** | Rompimento de resistência/máxima com volume ≥1,5× média 20d | **≥3:1** | 8% | Alta |
+| **Standard** | Gap de resultado positivo / rotação setorial (setor virou) | **≥2,5:1** | 10% | Normal |
+
+**Lógica dos tiers:** quanto mais precisa a entrada (comprar exatamente no suporte), menor o stop necessário e maior o R:R alcançável com targets realistas. Elite não significa "mais fácil" — significa "entrada mais cirúrgica, R:R superior".
+
+---
+
+## 4. Sequência de execução (9 passos)
+
+### Passo 1: Identificar ticker e verificar universo
+
+Parse da mensagem. Se mais de um ticker, priorize o mais citado ou pergunte.
+
+Verifique elegibilidade (IBOV/IBRX-100 + ADV >R$20M + sem distress). Se não elegível, informe e peça confirmação para prosseguir.
+
+Verifique se ativo já está em posição aberta (planilha ST-IBOV, aba Posições Ativas). Se sim: rebatize como "revisão de tese ativa" e foque nos 6 critérios de saída.
+
+### Passo 2: Verificar bloqueio (Gate G2)
+
+Busque a data do próximo resultado trimestral. Se resultado em ≤5 dias úteis: **BLOQUEADO**. Declare o bloqueio, informe data de reabertura, e execute os passos restantes para pré-validar a tese. Veredicto final: "Aguardando — bloqueado por resultado em DD/MM. Tese pré-validada, reavaliar DD/MM+1."
+
+Eventos macro (Copom, FOMC, CPI) NÃO bloqueam entrada — o sistema tem stops definidos. O briefing sinaliza sensibilidade setorial, mas a decisão é do operador.
+
+### Passo 3: Status técnico
 
 Buscar via web (TradingView, Investing, StatusInvest):
 - Cotação atual e variação intraday
-- MA50 e MA200 (preço acima ou abaixo?)
-- Força relativa vs IBOV nos últimos 20 dias — ativa — (papel subiu mais ou menos que o índice?); FR 60d = contexto adicional
-- Volume nos últimos 5 pregões vs média de 20d (volume confirmando movimento?)
-- Suporte e resistência relevantes (próximas referências)
-- Padrão técnico atual (tendência clara? consolidação? rompimento? pullback?)
+- MA50 e MA200 (preços e % de distância)
+- FR 20d vs IBOV — **ativo** para Gate G1 e Score S2
+- FR 60d vs IBOV — contexto para Score S5
+- Volume últimos 5 pregões vs média 20d
+- Suportes e resistências relevantes
+- Padrão técnico: tendência, consolidação, rompimento, pullback?
 
-Sintetize em 5-7 linhas, separando o que está a favor e o que está contra.
+**Identificar o tier neste passo:**
+- Preço tocando MA20/MA50/suporte chave com candle de reversão → **Elite**
+- Preço rompendo resistência/máxima com volume forte → **Prime**
+- Gap de resultado positivo ou setor em rotação → **Standard**
+- Nenhum padrão claro → Gate G3 falha → INVÁLIDO
 
-### Passo 3: Status fundamentalista (filtro de entrada, não de universo)
+### Passo 4: Score (S1-S5)
 
-O ativo já está no universo por liquidez. Aqui, fundamentos são verificados como **qualidade da tese de entrada** — não como portão de exclusão absoluto. Um ativo com fundamento ligeiramente abaixo do critério mas com setup técnico excepcional e setor forte ainda merece análise completa; o veredicto final pondera tudo junto.
+Aplique os 5 critérios de score com base nos dados do Passo 3. Calcule o total. Se <3/5, veredicto será "Aguardando — score insuficiente (X/5)". Documente qual critério falta e quando pode ser atingido.
 
-Buscar via web (StatusInvest, Investidor10, Fundamentus, sites de RI):
+### Passo 5: Fundamentos (Score S4)
 
-**Critérios com flexibilizações setoriais:**
+Buscar via web (StatusInvest, Investidor10, Fundamentus, RI):
 
-| Critério | Genérico | Bancos/Seguradoras | Utilities/Logística asset-heavy |
+| Critério | Genérico | Bancos/Seguradoras | Utilities/Logística |
 |---|---|---|---|
-| Rentabilidade | ROIC > 8% | ROE > 12% | ROIC > 8% (infraestrutura) |
+| Rentabilidade | ROIC > 8% | ROE > 12% | ROIC > 8% |
 | Alavancagem | DL/EBITDA < 4x | CET1 > 11% | DL/EBITDA < 4x |
-| Crescimento (UM dos três) | Receita ≥ 10% YoY | Lucro ≥ 10% YoY | EBITDA ≥ 10% YoY |
+| Crescimento (UM dos três) | Receita ≥10% YoY | Lucro ≥10% YoY | EBITDA ≥10% YoY |
 
-**Critério de crescimento alternativo (qualquer UM basta):**
-- Receita ≥ 10% YoY, OU
-- EBITDA ≥ 10% YoY, OU
-- Expansão de margem operacional ≥ 100bps YoY
-
-**Distress manifesto (bloqueia independente do técnico):**
-- Prejuízo crescente 3+ trimestres consecutivos SEM perspectiva de reversão
-- DL/EBITDA > 6x sem tese de desalavancagem clara
+Distress manifesto (bloqueia independente de qualquer critério):
+- Prejuízo crescente 3+ trimestres SEM perspectiva de reversão
+- DL/EBITDA > 6x sem tese de desalavancagem
 - Downgrade de rating com impacto de covenant
 
-Marque cada critério como ✅ atende, ⚠️ abaixo do limite (mas não distress) ou ❌ distress manifesto. Apenas ❌ distress manifesto bloqueia automaticamente; ⚠️ é ponderado no veredicto final.
+Marque: ✅ atende / ⚠️ abaixo do limite / ❌ distress. Apenas ❌ bloqueia; ⚠️ é ponderado.
 
-**Próximo resultado:** quando? (afeta bloqueio de entrada — ver Passo 1.4)
+### Passo 6: Consenso de analistas (obrigatório antes do target)
 
-### Passo 4: Cenário do setor
+**Esta etapa valida se o target calculado é realista.** Buscar via web (BTG Research, XP, Itaú BBA, Empiricus, Safra, ADVFN):
 
-Buscar via web:
-- Setor está entre os 3 melhores em momentum de 4 semanas?
-- Narrativa setorial atual: o que está movendo o setor (positivo e negativo)?
-- Pares relevantes do setor: como estão se comportando? (correlação)
+- Preços-alvo publicados nos últimos 6 meses
+- Consenso médio e consenso máximo (mais otimista)
+- Catalisadores citados pelos analistas
 
-Em 3-5 linhas, conclua se o setor está te ajudando ou atrapalhando.
+**Regras:**
+- Se target primário ≤ consenso máximo → target validado, prossiga
+- Se target primário > consenso máximo → sinalizar "target acima do consenso". Requerer R:R +0,5 acima do mínimo do tier (ex: Prime fica 3,5:1 em vez de 3:1). Mencionar explicitamente no veredicto.
+- Se não há consenso publicado → mencionar "sem cobertura de analistas" e ser conservador no target (usar resistência técnica mais próxima)
+- Target runner PODE estar acima do consenso — isso é aceitável pois é saída parcial sem risco adicional
 
-### Passo 5: Riscos específicos do ativo
+### Passo 7: Cenário do setor (Score S3)
 
-Buscar via web:
-- Fatos relevantes nos últimos 30 dias (CVM, RI da empresa)
-- Notícias setoriais ou regulatórias que afetam diretamente
-- Eventos próximos: resultado, ex-dividendo, M&A, follow-on, mudança de gestão
-- Narrativa contrária (o que o lado pessimista diz?)
+- Setor está nos 3 melhores em momentum de 4 semanas? (Score S3)
+- Catalisadores setoriais do momento (macro, regulatório, commodities)
+- Peers: outros ativos do setor com padrão similar ou divergente
+- Riscos setoriais específicos (resultado de concorrente, regulação, câmbio)
 
-Liste 2-4 riscos concretos, não genéricos. "Risco de mercado" não é risco — "Próximo resultado em 12/05 pode frustrar margem após guidance conservador da gestão" é risco.
+### Passo 8: Riscos específicos do ativo
 
-### Passo 6: Veredicto — avaliar os 7 critérios
+Liste os riscos concretos que podem invalidar a tese dentro do horizonte de 30 dias:
+- Resultado próximo (data e estimativas do mercado)
+- Sensibilidade a câmbio, juros, commodity específica
+- Risco de diluição, M&A, ou evento societário
+- Risco de liderança/governança se relevante
+- Concentração de acionistas ou free float reduzido
 
-| # | Critério | Status |
-|---|---|---|
-| 1 | MA50 obrigatória; MA200 = contexto (não bloqueador) | ✅/❌ |
-| 2 | Força relativa positiva vs IBOV (20d, ativa) | ✅/❌ |
-| 3 | Setor entre os 3 melhores em momentum 4s | ✅/❌ |
-| 4 | Fundamentos: sem distress manifesto + pelo menos 1 critério atendido | ✅/⚠️/❌ |
-| 5 | Setup técnico maduro (rompimento OU pullback OU gap-de-resultado positivo acima de resistência) | ✅/❌ |
-| 6 | Sem resultado da própria empresa em 5 dias úteis | ✅/❌ |
-| 7 | R:R ≥ 2,5:1 | ✅/❌ |
+### Passo 9: Veredicto e parâmetros completos
 
-**Categorias:**
-- **Setup pronto** — critérios 1, 2, 5, 6, 7 obrigatoriamente ✅; critério 4 sem ❌ distress; critério 3 ✅ ou ⚠️ (setor neutro aceitável se técnico e fundamento muito fortes)
-- **Aguardando confirmação** — 5-6 critérios ✅, com X específico pendente
-- **Inválido** — critério crítico (1, 5, 6, 7) falha, ou critério 4 mostra ❌ distress manifesto
+Apenas 3 veredictos possíveis:
 
-### Passo 7: Recomendação executiva
+**SETUP PRONTO** — todos os gates passam, score ≥3/5, R:R validado, consenso checado.
 
-**Se setup pronto:**
-- **Tese** (3-5 linhas): por que esse ativo, agora, no contexto do dia
-- **Preço-gatilho** (preço exato ou faixa estreita)
-- **Stop** (preço exato e % do gatilho — alvo: 8-15% com capital pequeno)
-- **Target** (preço exato e % do gatilho, com R:R explícito ≥ 2,5:1)
-- **Sizing** calculado pela regra de **4% de risco**:
-  - `Risco R$ = 4% × capital atual`
-  - `Position size teórico = Risco R$ / distância% até stop`
-  - Se position size teórico > 15% do capital → usar 15% como teto
-  - Nota: ao capital atual de R$5k, o teto de 15% (R$750) será frequentemente o limite efetivo, o que é normal
-  - Expressar em % do capital E em R$
+**AGUARDANDO** — gates ok mas score <3/5, ou setup técnico ainda não maduro (ex: esperando candle de reversão), ou bloqueado por resultado. Informe exatamente o que falta e quando reavaliar.
 
-**Se aguardando:**
-- O que falta pra setup pronto (ex: "aguardar confirmação de rompimento na abertura com volume ≥ 1,5× a média de 20d")
-- Em quanto tempo essa confirmação acontece (próximas 1-3 sessões? semana?)
-- Reavaliar quando: gatilho específico
-- Parâmetros provisórios caso confirme (entrada, stop, target, R:R, sizing)
-
-**Se inválido:**
-- Justifique em 2-3 linhas qual critério essencial falha
-- Não tente "salvar" a análise
-
-### Passo 8: Gravar recomendação no Log_Recomendacoes
-
-Se o veredicto for **setup pronto**, gravar uma linha na aba `Log_Recomendacoes` da planilha ST-IBOV (ID: `1Mf-ZbqoxR0HS5GNhSKT2_1KrKRmmn_CO8n4k5I6QbZ4`) via Composio (`GOOGLESHEETS_VALUES_APPEND` ou update na primeira linha vazia), com:
-
-- A: Data/Hora atual (DD/MM/YYYY HH:MM)
-- B: Ticker
-- C: Tipo → "Entrada"
-- D: Veredicto → "Setup Pronto"
-- E: Preço-gatilho sugerido
-- F: Stop sugerido (R$)
-- G: Target sugerido (R$)
-- H: Sizing sugerido (R$)
-- I: R:R calculado
-- J: "analise-oportunidade v2.0"
-- K: Tese em 1 linha
-- L: "" (vazio — operador preenche se executou)
-- M: "" (vazio)
-
-Confirmar com: "✅ Log_Recomendacoes atualizado"
-
-## 3. Output template (estrutura obrigatória)
-
-```markdown
-# Análise: [TICKER] · [DD/MM/YYYY]
-
-## Status do ativo
-
-[Nome da empresa, setor, dentro/fora do universo, em carteira ou não]
-
-## Técnico
-
-[5-7 linhas com síntese técnica]
-
-| Critério | Status | Comentário |
-|---|---|---|
-| Preço > MA50 e MA200 | ✅/❌ | ... |
-| Força relativa vs IBOV (20d, ativa) | ✅/❌ | ... |
-| Volume confirmando | ✅/❌ | ... |
-| Setup técnico maduro | ✅/❌ | rompimento / pullback / nenhum |
-
-## Fundamentalista
-
-| Critério | Atual | Limite | Status |
-|---|---|---|---|
-| ROIC (ou ROE) | XX% | > 8% | ✅/⚠️/❌ |
-| Dívida líquida / EBITDA | X,Xx | < 4x | ✅/⚠️/❌ |
-| Crescimento (melhor métrica) | XX% | ≥ 10% | ✅/⚠️/❌ |
-
-**Distress manifesto:** Sim / Não
-**Próximo resultado:** DD/MM/YYYY
-
-## Setor
-
-[3-5 linhas]
-
-## Riscos específicos
-
-- Risco 1
-- Risco 2
-
-## Veredicto
-
-**[Setup pronto | Aguardando confirmação | Inválido]**
-
-[Justificativa em 2-3 linhas]
-
-## Recomendação
-
-[Conforme veredicto — ver Passo 7]
+**INVÁLIDO** — qualquer gate falhou (MA50, bloqueio, setup, R:R) OU distress manifesto.
 
 ---
-*Fontes: [lista]*
+
+## 5. Output obrigatório para "SETUP PRONTO"
+
+```
+## Análise: [TICKER] — [DD/MM/YYYY HH:MM]
+
+**Tier:** [Elite / Prime / Standard]
+**Score:** [X/5] — [S1 ✅/❌] [S2 ✅/❌] [S3 ✅/❌] [S4 ✅/❌] [S5 ✅/❌]
+
+### Status técnico
+[5-7 linhas: preço, MAs, FR, volume, padrão]
+
+### Fundamentos
+[tabela rápida com ✅/⚠️/❌ para cada critério]
+
+### Setor
+[2-3 linhas: momentum, catalisadores, riscos]
+
+### Consenso de analistas
+- Alvo mais otimista: R$ XX,XX ([Casa])
+- Alvo médio: R$ XX,XX
+- Target primário vs consenso: [dentro / acima — requerer R:R +0,5]
+
+### Riscos
+[lista de 3-5 riscos concretos]
+
+### Parâmetros de entrada
+
+**Entrada:** R$ XX,XX ([gatilho/toque de suporte/preço atual])
+**Stop:** R$ XX,XX (-X,X%) — [justificativa: abaixo da MA50 / suporte chave / gap]
+**Target primário (60% da posição):** R$ XX,XX (+X,X%) → R:R X,X:1 ✅
+**Target runner (40% restante):** R$ XX,XX (+X,X%) → stop movido para entrada após atingir target primário
+
+**Sizing:**
+- Risco 4% do capital = R$ 200 (base R$5.000)
+- Position teórico = R$200 / X,X% stop = R$ X.XXX
+- Teto 15% = R$ 750
+- **Usar:** R$ XXX (X,X% do capital) = XX cotas fracionárias (XXXXF)
+- Risco efetivo: R$ XX (X,X% do capital)
+
+**Saída parcial:**
+1. Target primário R$XX,XX → vender XX cotas (60%)
+2. Mover stop para R$XX,XX (preço de entrada) → risco zero
+3. Deixar XX cotas (runner) rodar até target runner R$XX,XX ou trailing stop
 ```
 
-## 4. Casos especiais
+---
 
-### Ticker fora do universo
+## 6. Regra de saída parcial (obrigatória em toda posição)
 
-Avise: "[TICKER] não atende os critérios de universo: [motivo — não está no IBOV/IBRX-100 / ADV abaixo de R$5M / distress estrutural anunciado]. Entrada exige confirmação explícita e nota de exceção no journal. Quer prosseguir com a análise mesmo assim?"
+**Nunca saia de tudo no target.** O sistema usa saída em dois tempos:
 
-Se confirmar, prossiga normalmente — mas marque no output que é exceção ao universo.
+| Momento | Ação | Lógica |
+|---|---|---|
+| Target primário atingido | Vende **60%** da posição | Garante o trade vencedor, R:R mínimo realizado |
+| Após venda parcial | Move stop para **preço de entrada** | Risco da posição vira zero |
+| Runner (40% restante) | Deixa rodar até target runner ou trailing | Captura movimento pleno sem risco adicional |
 
-### Ativo já em carteira ativa
+**Target runner:** próxima resistência relevante, máxima histórica, ou projeção técnica do movimento. Pode estar acima do consenso de analistas — isso é aceitável para a parcela sem risco.
 
-Análise vira **revisão de tese**:
-- A tese original ainda está válida?
-- Os números fundamentalistas confirmaram a expectativa do momento da entrada?
-- Setor continua positivo?
-- Stop precisa subir (trailing)?
-- Target precisa rever?
-- Algum dos 6 critérios de saída foi gatilhado?
+Esta regra se aplica a todas as posições, independente do tier.
 
-Output adapta: "Revisão de tese ativa: [TICKER]" em vez de "Análise: [TICKER]".
+---
 
-### Bloqueio por resultado da própria empresa
+## 7. Casos especiais
 
-Mesmo bloqueado, execute toda a análise (passos 2-5). Veredicto vira "aguardando — bloqueado por resultado em DD/MM. Reavaliar a partir de DD/MM+1." Isso deixa a tese pré-validada pra quando a janela reabrir.
+### Tese ativa em revisão
+Output adaptado: "Revisão de tese ativa: [TICKER]". Foco: tese ainda válida? Stop precisa subir (trailing)? Algum critério de saída foi gatilhado? (stop atingido, time stop 15du, deterioração de FR por 10 pregões, mudança de tese, target runner atingido)
 
-### Fundamento ligeiramente abaixo do critério
-
-Não bloquear automaticamente. Pesar: se ROIC é 7% (abaixo de 8%) mas setup técnico é impecável, setor é o mais forte em momentum, e crescimento de EBITDA é 25% — o ativo merece "setup pronto" com nota "fundamento ligeiramente abaixo, monitorar resultado próximo". Apenas distress manifesto bloqueia automaticamente.
+### Fundamento ligeiramente abaixo
+ROIC 7% com setup técnico impecável e setor líder → não bloqueia automaticamente. Pondere e mencione no veredicto. Apenas distress manifesto bloqueia.
 
 ### Dados conflitantes
+Duas fontes divergindo → cite ambas, use a mais recente (release oficial > agregador). Diferença material → "dado em divergência, confirmar com RI antes de operar".
 
-Se duas fontes divergem em ROIC ou dívida, cite as duas. Use a fonte mais recente (release oficial > sites agregadores). Se diferença é material, sinalize "dado em divergência — confirmar com release de RI antes de operar".
+### FOMO ou viés de confirmação
+Tom de "me convence que dá pra entrar" → inverter explicitamente:
 
-### Operador com FOMO ou viés de confirmação
+> "Sinalizo: o tom sugere busca de validação, não de análise. Vou aplicar os critérios sem viés. Se o veredicto for inválido, vou dizer com a mesma firmeza."
 
-Se o pedido vier com tom de "me convence que dá pra entrar em [TICKER]" ou "esse papel só pode dar certo, né?", inverta a expectativa explicitamente:
-
-> "Sinalizo: o tom do pedido sugere que você já decidiu entrar e está buscando validação. Vou aplicar os critérios sem viés. Se o veredicto for inválido ou aguardando, vou dizer com a mesma firmeza."
-
-Em seguida, execute a análise normalmente.
-
-## 5. Anti-patterns (NÃO faça)
-
-- ❌ Não exclua ativo do universo por ROIC ou crescimento de receita — isso é filtro de BUY-AND-HOLD. Universo é IBOV/IBRX-100 + ADV.
-- ❌ Não trate ⚠️ fundamento como bloqueio automático. Apenas ❌ distress manifesto bloqueia.
-- ❌ Não invente número. Sem dado, marque "indisponível" e sinalize.
-- ❌ Não recomende sem sizing. Sizing exato (% e R$) é parte do veredicto "setup pronto".
-- ❌ Não use linguagem hedge. "Talvez vale a pena" não é veredicto.
-- ❌ Não normalize R:R abaixo de 2,5:1. Se R:R não fecha com target realista, descarte o setup.
-- ❌ Não esconda riscos. Liste os concretos, mesmo que enfraqueçam a tese.
-- ❌ Não trate evento macro (Copom, FOMC, CPI, Payroll) como bloqueio de entrada. O único bloqueio real é resultado da própria empresa em ≤ 5 dias úteis.
-- ❌ Não esqueça de gravar no Log_Recomendacoes quando o veredicto for "setup pronto" (Passo 8).
-
-## 6. Tempo e expectativa
-
-- **Tempo médio:** 5-10 minutos (3-5 buscas web focadas)
-- **Idioma:** sempre português brasileiro, direto
-- **Atualização da memory:** se o veredicto for "setup pronto" e o operador entrar, atualize memory com tese, parâmetros e data. Se "inválido" ou "aguardando", anote como candidato pra reavaliação com data sugerida.
+Depois execute normalmente.
 
 ---
 
-**Versão:** 1.2
-**Data:** abril/2026
+## 8. Anti-patterns
 
-**Changelog:**
-
-v1.0 → v1.1:
-- Universo: lista fixa de 25 → critérios dinâmicos (IBOV/IBRX-100 + ADV > R$5M + sem distress estrutural)
-- Fundamentos: de hard gate de universo → filtro de entrada com gradação (✅/⚠️/❌). Apenas distress manifesto bloqueia automaticamente.
-- Sizing: 1% → 4% de risco por trade, teto de 40% do capital por posição
-- R:R mínimo: 2,5:1 → 3,5:1
-- Stop alvo: 6-10% → 8-15%
-- Tabela de flexibilizações setoriais adicionada no Passo 3
-- Anti-pattern explícito: não usar filtros fundamentalistas como portão de universo
-
-v1.1 → v1.2:
-- Bloqueio de entrada restrito a resultado da própria empresa (removido Copom/FOMC/macro). Passo 1.4 reescrito.
-- Teto de sizing ajustado de 40% para 15% do capital (alinhamento com Project Instructions). Nota sobre capital atual de R$5k adicionada.
-- Novo Passo 8: gravação automática no Log_Recomendacoes quando veredicto é setup pronto.
-- Critério 6 do veredicto (Passo 6) atualizado: "sem resultado da própria empresa em 5 dias úteis" (era "sem evento de risco em 5 dias úteis").
-- Anti-patterns atualizados para reforçar regra de bloqueio e obrigatoriedade do Passo 8.
+- ❌ Não exclua ativo do universo por ROIC — universo é ADV >R$20M, não qualidade fundamentalista
+- ❌ Não trate ⚠️ fundamento como bloqueio. Só ❌ distress bloqueia
+- ❌ Não confirme target sem checar consenso de analistas (Passo 6)
+- ❌ Não recomende saída total no target primário — a regra é 60/40
+- ❌ Não invente número. Sem dado → "indisponível"
+- ❌ Não recomende sem sizing completo (% e R$ e cotas fracionárias)
+- ❌ Não normalize R:R abaixo do mínimo do tier — se não fecha, descarte
+- ❌ Não esconda riscos mesmo que enfraqueçam a tese
+- ❌ Não trate Copom/FOMC/CPI como bloqueio de entrada
+- ❌ Não esqueça de enviar ao Telegram (Passo 9 do workflow)
 
 ---
 
-## Passo 9: Enviar análise completa ao Telegram ← NOVO v1.3
+## 9. Envio ao Telegram
 
-**Execute após entregar o output no Cowork.** A análise completa é espelhada no Telegram do operador para consulta durante o pregão.
+Após entrega no Cowork, espelhe no Telegram (chat_id: "174497467", sem parse_mode) em 2 mensagens:
 
-Envie em **2 mensagens sequenciais** via TELEGRAM_SEND_MESSAGE (chat_id: "174497467", sem parse_mode):
-
-**Mensagem 1 — Status técnico, bloqueio e fundamentos:**
+**Mensagem 1 — Técnico, Gates, Score:**
 ```
 Analise de Oportunidade - [TICKER] - [DD/MM HH:MM]
+Tier: [Elite/Prime/Standard] | Score: [X/5]
 
---- STATUS TECNICO ---
-Preco atual: R$ XX,XX
-MA50: R$ XX,XX | MA200: R$ XX,XX
-Situacao: [Acima de ambas / Abaixo da MA50 / Abaixo de ambas]
-FR 60d vs IBOV: [Positiva X% / Negativa X% / Neutra]
-Setup: [Rompimento maximo 52s com volume Xx / Pullback MA20 com reversao / Sem setup maduro]
-Volume: [Xx a media de 20d]
+GATES:
+G1 MA50: [OK/FALHOU]
+G2 Bloqueio: [Livre/BLOQUEADO ate DD/MM]
+G3 Setup: [tipo identificado/FALHOU]
+G4 R:R: [X:1 >= minimo/FALHOU]
 
---- BLOQUEIO ---
-Resultado em ≤5 du: [Sim - DD/MM BLOQUEADO / Nao - livre para entrada]
+SCORE:
+S1 MA200: [OK/nao]
+S2 FR 20d: [+X%/negativa]
+S3 Setor top3: [sim/nao]
+S4 Fundamento: [ROIC X%/DL Xx/cresc +X%/nao atende]
+S5 FR 60d: [+X%/negativa]
 
---- FUNDAMENTOS ---
-ROIC/ROE: X% [OK / Abaixo]
-Divida/EBITDA: Xx [OK / Elevada]
-Crescimento: [Receita +X% / EBITDA +X% / Margem +Xbps / Nao atende]
-Criterios: [X/3 atingidos]
+STATUS TECNICO:
+Preco: R$ XX,XX | MA50: R$ XX,XX | MA200: R$ XX,XX
+FR 20d: [+X% / -X%] | Volume: [Xx media]
+Setup: [descricao do padrao]
 
---- SETOR ---
-[Nome do setor] - [Entre os 3 melhores / Fora do top 3] em momentum 4s
+CONSENSO ANALISTAS:
+Alvo max: R$ XX,XX ([Casa]) | Medio: R$ XX,XX
+Target primario [dentro/ACIMA do consenso]
 ```
 
-**Mensagem 2 — Riscos, veredicto e parametros:**
+**Mensagem 2 — Riscos, Veredicto, Parametros:**
 ```
---- RISCOS ---
-[lista de riscos especificos do ativo]
+RISCOS:
+[lista de riscos]
 
---- VEREDICTO ---
-[SETUP PRONTO / AGUARDANDO: o que falta / INVALIDO: motivo]
+VEREDICTO: [SETUP PRONTO / AGUARDANDO / INVALIDO]
 
-[Se setup pronto:]
-Gatilho: R$ XX,XX
+[Se pronto:]
+Tier: [Elite/Prime/Standard]
+Entrada: R$ XX,XX
 Stop: R$ XX,XX (-X,X%)
-Target: R$ XX,XX (+X,X%)
-R:R: X,X:1
-Sizing: X% do capital (R$ XXX)
+Target primario (60%): R$ XX,XX (+X,X%) | R:R X,X:1
+Target runner (40%): R$ XX,XX (+X,X%)
+Sizing: R$ XXX (X,X%) = XX cotas [TICKERF]
 
 [Se aguardando:]
-Condicao faltante: [descricao]
-Reavaliar em: [data ou gatilho]
+Falta: [o que especificamente]
+Reavaliar: [data ou gatilho]
 
---- FONTES ---
-[lista das fontes consultadas]
-
-Sherlock Finance - Analise de Oportunidade
+Fontes: [lista]
+Sherlock Finance - Analise de Oportunidade v2.5
 ```
-
-Se o conteúdo de uma mensagem ultrapassar 4000 chars, dividir em mensagens adicionais mantendo a lógica de seções.
-
-Se o Composio falhar, logar o erro mas não bloquear a entrega do Cowork.
 
 Confirme no Cowork com: `📱 Análise enviada ao Telegram`
 
 ---
 
-**Versão:** 2.0
-**Data:** 29/04/2026
+**Versão:** 2.5
+**Data:** 05/05/2026
 
-**Changelog v1.2 → v1.3:**
-- Passo 9 adicionado: envio da análise completa ao Telegram em 2 mensagens após entrega no Cowork.
-- Sem alterações nos critérios ou lógica de análise.
-
-**Changelog v1.3 → v2.0:**
-- MA50 obrigatória; MA200 = contexto (não bloqueador) — critério 1
-- FR 20d como filtro ativo; FR 60d = contexto — critério 2
-- Fundamentos: 1-de-3 basta (antes 2-de-3); ROIC > 8% (antes 12%); DL/EBITDA < 4x (antes 3x) — critério 4
-- Gap-de-resultado positivo acima de resistência adicionado como setup válido — critério 5
-- R:R mínimo: 2,5:1 (antes 3,5:1) — critério 7
-- Gestão de risco: 100% inalterada (4% risco, 15% teto, 30% setor, 12% drawdown)
+**Changelog v2.0 → v2.5:**
+- **Critérios:** 7/7 AND → Gates (4 obrigatórios) + Score (5 ponderados, mín 3/5)
+- **Universo:** 20 ativos fixos → 50 ativos IBOV/IBRX-100 dinâmicos por ADV >R$20M
+- **R:R por tier:** Elite ≥5:1 (pullback suporte, stop ≤5%), Prime ≥3:1 (rompimento, stop ≤8%), Standard ≥2,5:1 (gap/rotação, stop ≤10%)
+- **Consenso de analistas:** Passo 6 obrigatório antes de confirmar target; target acima do consenso requer R:R +0,5
+- **Saída parcial 60/40:** target primário (60%) + runner (40% com stop em entrada = risco zero)
+- **Target runner:** segunda saída acima do target primário, pode superar consenso
+- **Entrada precisa:** classificação de tier baseada em proximidade ao suporte (Elite = entrada cirúrgica)
